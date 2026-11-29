@@ -731,23 +731,29 @@ function halfCalc(G){
   const sa=per[1][a].stl,sb=per[1][b].stl,na=V.teams[a],nb=V.teams[b],okS=sa!=null&&sb!=null&&na!=null&&nb!=null,stl=okS?(sa+sb)-(na+nb):0;
   const p2=0.524*base+W[0]+x.reduce((s,v,i)=>s+v*W[i+1],0)+crew*W[7]+crew*wh/10*W[8]+stl*W[9];
   v2={pred:p2,crew,okc,refs,stl,okS,crewPts:crew*W[7]+crew*wh/10*W[8],stlPts:stl*W[9]}}
- return{base,close,FC,h1,pred,x,parts,w,line,src,price,atHalf,after,cp,fp,score,v2};
+ let ot=null;const OH=LATE&&LATE.otHalf,dk=live.dk;
+ if(OH&&dk&&dk.spread!=null){const sp=Math.abs(dk.spread),home=live.order.find(t=>live.teams[t].homeAway==='home'),fav=dk.spread<=0?home:live.order.find(t=>t!==home),dog=live.order.find(t=>t!==fav);
+  if(fav&&dog&&per[1][fav]&&per[1][dog]){const m=per[1][fav].pts-per[1][dog].pts,i=OH.sb.findIndex(([x,y])=>sp>=x&&sp<=y),j=OH.hb.findIndex(([x,y])=>m>=x&&m<=y);
+   if(i>=0&&j>=0&&OH.p[i][j]!=null&&OH.sp[i]!=null)ot={pNow:OH.p[i][j],pPre:OH.sp[i],adj:0.5*((LATE.ot&&LATE.ot.pts)||18.7)*(OH.p[i][j]-OH.sp[i]),m,sp}}}
+ return{base,close,FC,h1,pred,x,parts,w,line,src,price,atHalf,after,cp,fp,score,v2,ot};
 }
 function halfCard(G){
  if(G.lg!=='ncaa')return'';const H=halfCalc(G);if(!H)return'';
  if(H.err)return '<div class="pre"><h3 style="margin:2px 0 4px">Halftime alert · 2nd half</h3><p class="note">'+H.err+'</p></div>';
  const live=G.live,nm=['Threes made vs normal','Twos made vs normal','Whistle (FT pts vs normal)','Real pace','Fake pace (extra FT/TO trips)','Everything else'];
- const gap=H.line!=null?H.pred-H.line:null,ag=gap==null?0:Math.abs(gap),side=gap==null?'':(gap>0?'OVER':'UNDER');
+ const g0=H.line!=null?H.pred-H.line:null,gOT=g0!=null&&H.ot?g0+H.ot.adj:g0,useOT=gOT!=null&&Math.abs(gOT)>=3;
+ if(useOT&&H.ot){H.pred+=H.ot.adj}
+ const gap=useOT?gOT:g0,ag=gap==null?0:Math.abs(gap),side=gap==null?'':(gap>0?'OVER':'UNDER');
  const units=ag>=4?2:ag>=3?1.5:ag>=2?1:0,badPrice=side==='OVER'&&H.price!=null&&H.price<=-120;
  let h='<div class="pre" style="border:2px solid '+(units&&!badPrice?'#067647':'#ccc')+'"><h3 style="margin:2px 0 4px">Halftime alert · 2nd-half total</h3>';
  if(gap==null)h+='<p class="note"><b>Enter DraftKings\' 2nd-half line</b> (box above, "2nd-half line") to get the call. Our 2nd half: <b>'+f1(H.pred)+'</b>.</p>';
  else h+='<div style="font-size:17px;margin:4px 0"><b>Our 2nd half '+f1(H.pred)+'</b> vs line '+f1(H.line)+' → <b style="color:'+(units?(badPrice?'#b26a00':'#067647'):'#555')+'">'+(units?(badPrice?side+' '+(gap>0?'+':'')+gap.toFixed(1)+' · skip (price '+H.price+' worse than −120)':'BET '+side+' · '+units+' unit'+(units>1?'s':'')+' ('+(gap>0?'+':'')+gap.toFixed(1)+')'):'No bet (gap '+(gap>0?'+':'')+gap.toFixed(1)+', need 2+)')+'</b></div><p class="note">Line: '+H.src+(H.src&&/implied/.test(H.src)?'. Enter the real DK 2nd-half line for the tested call (the implied number usually differs a little).':'')+'</p>';
  h+='<div class="tblwrap"><table><tr><th>1st half vs normal</th><th>Size</th><th>Carries</th><th>Adds to 2H</th></tr>';
  H.x.forEach((v,i)=>{const sz=i===3?(H.cp*100).toFixed(1)+'% ('+(v>=0?'+':'')+v.toFixed(1)+')':i===4?(H.fp*100).toFixed(1)+'% ('+(v>=0?'+':'')+v.toFixed(1)+')':(v>=0?'+':'')+v.toFixed(1);h+='<tr><td>'+nm[i]+'</td><td>'+sz+'</td><td>'+Math.round(H.w[i+1]*100)+'%</td><td>'+(H.parts[i]>=0?'+':'')+H.parts[i].toFixed(1)+'</td></tr>'});
- h+='<tr><td>Starting 2nd half: 52.4% of '+f1(H.base)+(H.FC!=null?' (50/50 Vegas '+f1(H.close)+' + F+C '+f1(H.FC)+')':' (Vegas)')+' + avg OT/late bump '+f1(H.w[0])+'</td><td></td><td></td><td>'+f1(0.524*H.base+H.w[0])+'</td></tr><tr><td><b>Our 2nd half</b></td><td></td><td></td><td><b>'+f1(H.pred)+'</b></td></tr></table></div>';
+ h+='<tr><td>Starting 2nd half: 52.4% of '+f1(H.base)+(H.FC!=null?' (50/50 Vegas '+f1(H.close)+' + F+C '+f1(H.FC)+')':' (Vegas)')+' + avg OT/late bump '+f1(H.w[0])+'</td><td></td><td></td><td>'+f1(0.524*H.base+H.w[0])+'</td></tr>'+(H.ot?'<tr><td>Overtime chance re-priced: '+(100*H.ot.pPre).toFixed(1)+'% pregame (spread '+H.ot.sp+') → '+(100*H.ot.pNow).toFixed(1)+'% with the favorite '+(H.ot.m>=0?'up '+H.ot.m:'down '+(-H.ot.m))+' at half; half weight'+(useOT?'':' · applies only when the gap is 3+')+'</td><td></td><td></td><td>'+(useOT?(H.ot.adj>=0?'+':'')+H.ot.adj.toFixed(1):'('+(H.ot.adj>=0?'+':'')+H.ot.adj.toFixed(1)+')')+'</td></tr>':'')+'<tr><td><b>Our 2nd half</b></td><td></td><td></td><td><b>'+f1(H.pred)+'</b></td></tr></table></div>';
  if(H.v2){const V2=H.v2,g2=H.line!=null?V2.pred-H.line:null,a2=g2==null?0:Math.abs(g2);
   h+='<div style="margin:6px 0;padding:6px 8px;background:#f4f7fb;border-radius:6px"><b>v2 (crew + steals, tracking):</b> 2nd half <b>'+f1(V2.pred)+'</b>'+(g2!=null?' → '+(a2>=3?'<b style="color:#067647">'+(g2>0?'OVER':'UNDER')+' '+(g2>0?'+':'')+g2.toFixed(1)+' (3+ = v2 bet)</b>':(g2>0?'+':'')+g2.toFixed(1)+' (v2 bets only 3+)'):'')+'<br><span class="note">Crew '+(V2.okc?(V2.crew>=0?'+':'')+V2.crew.toFixed(2)+' FT rating → '+(V2.crewPts>=0?'+':'')+V2.crewPts.toFixed(1)+' pts ('+V2.refs.join(', ')+')':(V2.refs.length?'refs with too few rated games → 0':'crew not posted yet → 0'))+' · 1H steals vs normal '+(V2.okS?(V2.stl>=0?'+':'')+V2.stl.toFixed(1)+' → '+(V2.stlPts>=0?'+':'')+V2.stlPts.toFixed(1)+' pts':'n/a')+'. Backtest: more accurate both seasons; at 3+ gaps beat the current rule both seasons (58.5% / 59.5%).</span></div>';}
- h+='<p class="note">Rule (tested out of sample, 2024-25 + 2025-26 vs DraftKings\' real 2nd-half lines): 2+ → 57% (1 unit), 3+ → 59% (1.5), 4+ → 63% (2). Mostly overs. Skip overs priced worse than −120. 2nd half includes OT. Normals use tonight\'s ratings (the test used season-to-date stats), so treat early numbers as tracking.</p>';
+ h+='<p class="note">Rule (tested out of sample, 2024-25 + 2025-26 vs DraftKings\' real 2nd-half lines): 2+ → 57% (1 unit), 3+ → 59% (1.5), 4+ → 63% (2). Overtime row: DK\'s 2nd-half line doesn\'t fully re-price the OT chance after the 1st half; adding half of (OT chance now − pregame) × ~19 pts lifted 3+ bets to ~60% in both seasons (it hurt 2–3 gaps, so it only counts when the gap is 3+). Mostly overs. Skip overs priced worse than −120. 2nd half includes OT. Normals use tonight\'s ratings (the test used season-to-date stats), so treat early numbers as tracking.</p>';
  window._htLast=units?{id:G.id,day:new Date().toISOString().slice(0,10),game:live.teams[live.order[0]].name+' vs '+live.teams[live.order[1]].name,h1:H.h1,pred:+H.pred.toFixed(1),v2:H.v2?+H.v2.pred.toFixed(1):null,line:H.line,side,gap:+gap.toFixed(1),units,price:H.price}:null;
  const L=htLog(),mine=L.find(r=>r.id===G.id);
  if(units&&!mine)h+='<div class="row"><button onclick="htLogBet()">Log this bet</button></div>';
