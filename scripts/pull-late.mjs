@@ -4,7 +4,7 @@
 // scoreAt5 / scoreAt4 = the team's score with 5:00 / 4:00 left. fouls = fouls the team COMMITTED.
 // Run: node scripts/pull-late.mjs ncaa2025
 import fs from 'node:fs';
-export const FIELDS = ['fta5', 'ftm5', 'pts5', 'fouls5', 'fta4', 'ftm4', 'pts4', 'fouls4', 'scoreAt5', 'scoreAt4', 'fta2', 'pts2', 'fouls2'];
+export const FIELDS = ['fta5', 'ftm5', 'pts5', 'fouls5', 'fta4', 'ftm4', 'pts4', 'fouls4', 'scoreAt5', 'scoreAt4', 'fta2', 'pts2', 'fouls2', 'fga10', 'fgm10', 'tpa10', 'tpm10', 'pts10', 'fta10', 'fga5', 'fgm5', 'tpa5', 'tpm5', 'scoreAt10', 'fgaPre', 'fgmPre', 'tpaPre', 'tpmPre'];
 export function late(s) {
   const comp = s.header && s.header.competitions && s.header.competitions[0];
   const cs = (comp && comp.competitors) || [];
@@ -14,13 +14,13 @@ export function late(s) {
   const homeId = (cs.find(c => c.homeAway === 'home') || cs[0]).id;
   const rec = {}; for (const id of ids) rec[id] = FIELDS.map(() => 0);
   const secOf = (per, clk) => { const [m, sec] = String(clk).split(':').map(Number); const left = m * 60 + (sec || 0); return per <= 2 ? (per - 1) * 1200 + (1200 - left) : 99999; };
-  let at5 = [0, 0], at4 = [0, 0];
+  let at5 = [0, 0], at4 = [0, 0], at10 = [0, 0];
   for (const p of plays) {
     const per = p.period && p.period.number; if (!per || !p.clock) continue;
     if (per > 2) break;
     const t = secOf(per, p.clock.displayValue);
     const hs = Number(p.homeScore), as = Number(p.awayScore);
-    if (Number.isFinite(hs) && Number.isFinite(as)) { if (t < 2100) at5 = [hs, as]; if (t < 2160) at4 = [hs, as]; }
+    if (Number.isFinite(hs) && Number.isFinite(as)) { if (t < 2100) at5 = [hs, as]; if (t < 2160) at4 = [hs, as]; if (t < 1800) at10 = [hs, as]; }
     const team = p.team && p.team.id; if (!team || !rec[team]) continue;
     const tt = (p.type && p.type.text) || ''; const txt = (p.text || '').toLowerCase();
     const r = rec[team];
@@ -30,8 +30,13 @@ export function late(s) {
     if (t >= 2100) { if (isFT) { r[0]++; if (p.scoringPlay) r[1]++; } r[2] += pts; if (isFoul && !isFT) r[3]++; }
     if (t >= 2160) { if (isFT) { r[4]++; if (p.scoringPlay) r[5]++; } r[6] += pts; if (isFoul && !isFT) r[7]++; }
     if (t >= 2280) { if (isFT) r[10]++; r[11] += pts; if (isFoul && !isFT) r[12]++; }
+    const isShot = !isFT && (p.shootingPlay === true || /\b(made|missed)\b/.test(txt)) && !/free throw/.test(txt);
+    const is3 = isShot && (/three point/.test(txt) || (p.scoringPlay && Number(p.scoreValue) === 3));
+    const made = isShot && !!p.scoringPlay;
+    if (isShot) { const o = t >= 1800 ? 13 : 24; r[o]++; if (made) r[o + 1]++; if (is3) { r[o + 2]++; if (made) r[o + 3]++; } if (t >= 2100) { r[19]++; if (made) r[20]++; if (is3) { r[21]++; if (made) r[22]++; } } }
+    if (t >= 1800) { r[17] += pts; if (isFT) r[18]++; }
   }
-  for (const id of ids) { const h = id === homeId; rec[id][8] = h ? at5[0] : at5[1]; rec[id][9] = h ? at4[0] : at4[1]; }
+  for (const id of ids) { const h = id === homeId; rec[id][8] = h ? at5[0] : at5[1]; rec[id][9] = h ? at4[0] : at4[1]; rec[id][23] = h ? at10[0] : at10[1]; }
   return rec;
 }
 if (process.argv[1] && process.argv[1].endsWith('pull-late.mjs')) {
