@@ -14,6 +14,9 @@ const cur = fs.existsSync('data/ncaa-late.json') ? 'ncaa' : null;
 const CK = { 10: [23, 17, 10], 5: [8, 2, 5], 4: [9, 6, 4] };
 const acc = {}; for (const k in CK) acc[k] = BANDS.map(() => []);
 const closes = [];
+// overtime chance by margin at each checkpoint (Nov 29; games marked by fix-ot / applyOT: mins > 40)
+const OTB = [[0, 0], [1, 2], [3, 4], [5, 6], [7, 9], [10, 999]], otb = m => OTB.findIndex(([x, y]) => m >= x && m <= y);
+const otAcc = {}; for (const k in CK) otAcc[k] = OTB.map(() => [0, 0]); const otPts = [];
 const seasons = [...past, ...(cur ? [cur] : [])];
 const rows = {};
 for (const s of seasons) {
@@ -23,6 +26,8 @@ for (const s of seasons) {
     const r = L[id], g = G[id]; if (!r || !g || !g.teams || g.teams.length !== 2) continue;
     const [a, b] = g.teams, ra = r[a.id], rb = r[b.id]; if (!ra || !rb || ra.length < 24) continue;
     for (const k in CK) { const [si, pi] = CK[k]; acc[k][band(Math.abs(ra[si] - rb[si]))].push(ra[pi] + rb[pi]); }
+    if (g.otChecked) { const ot = g.mins > 40; for (const k in CK) { const c = otAcc[k][otb(Math.abs(ra[CK[k][0]] - rb[CK[k][0]]))]; c[0]++; if (ot) c[1]++; }
+      if (ot) { const x = a.pts + b.pts - (ra[9] + ra[6] + rb[9] + rb[6]); if (x > 0 && x <= 80) otPts.push(x); } }
     if (g.lines && g.lines.close) closes.push(g.lines.close);
     rows[s].push({ date: g.date, a: a.id, b: b.id, ra, rb });
   }
@@ -46,5 +51,6 @@ if (past.length) add(past[past.length - 1], 0.5);
 if (cur) add(cur, 1);
 const K = 12, teams = {};
 for (const t in T) teams[t] = { off: +(T[t].o / (T[t].no + K)).toFixed(2), def: +(T[t].d / (T[t].nd + K)).toFixed(2), n: Math.round(T[t].no) };
-fs.writeFileSync('data/late-model.json', JSON.stringify({ updated: new Date().toISOString(), bands: BANDS.map(([x, y]) => y > 99 ? x + '+' : x + '–' + y), table, n, teams, seasons, avgClose: +mean(closes).toFixed(2), last10: +mean(acc[10].flat()).toFixed(2) }));
-console.log('late model: table', JSON.stringify(table), 'teams', Object.keys(teams).length);
+fs.writeFileSync('data/late-model.json', JSON.stringify({ updated: new Date().toISOString(), bands: BANDS.map(([x, y]) => y > 99 ? x + '+' : x + '–' + y), table, n, teams, seasons, avgClose: +mean(closes).toFixed(2), last10: +mean(acc[10].flat()).toFixed(2),
+  ot: { bands: OTB.map(([x, y]) => y > 99 ? x + '+' : x === y ? String(x) : x + '–' + y), p: Object.fromEntries(Object.keys(CK).map(k => [k, otAcc[k].map(([n, o]) => n ? +(o / n).toFixed(3) : null)])), n: Object.fromEntries(Object.keys(CK).map(k => [k, otAcc[k].map(c => c[0])])), pts: otPts.length ? +mean(otPts).toFixed(1) : 17 } }));
+console.log('late model: table', JSON.stringify(table), 'teams', Object.keys(teams).length, 'OT pts', otPts.length ? mean(otPts).toFixed(1) : '-', 'OT p@4', JSON.stringify(otAcc[4].map(([n, o]) => n ? (o / n).toFixed(3) : null)));
