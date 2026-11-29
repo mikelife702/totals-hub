@@ -253,6 +253,58 @@ function playbook(done, up, Cpred, FS = PF) {
   return { out, lean: Object.fromEntries(Object.entries(lean).map(([k, x]) => [k, +x.toFixed(2)])), games: hist.length };
 }
 
+// Drift monitor (Nov 28): is the market catching up (Vegas), is the game changing (style), is the edge holding (results)?
+function drift(done, Cpred, FS = PF) {
+  const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null, r1 = x => x == null ? null : +x.toFixed(1), r2 = x => x == null ? null : +x.toFixed(2);
+  const pay = o => o == null ? 100 / 110 : (o > 0 ? o / 100 : 100 / -o);
+  const poss = t => t.fga - t.orb + 0.475 * t.fta + t.tov;
+  const G = done.filter(g => g.teams && g.teams.length === 2 && g.teams.every(t => t.fga > 0)).sort((x, y) => x.date < y.date ? -1 : 1);
+  const rows = [], res = { F: [], C: [], H: [], C1: [] }, keys = ['F', 'C', 'H', 'C1'];
+  for (const g of G) {
+    const [a, b] = g.teams, fin = a.pts + b.pts, open = g.lines && g.lines.open != null ? g.lines.open : null, close = g.lines && g.lines.close != null ? g.lines.close : null;
+    const f = FS[g.id], c = PC[g.id], c1 = PC1[g.id], c3 = Cpred[g.id];
+    const v = f && c && c1 != null && c3 != null ? { F: f.pace * f.ppp, C: c3, H: c.pace * f.ppp, C1: c1 } : null;
+    const row = { fin, open, close, pace: (poss(a) + poss(b)) / 2, r3: (a.tpa + b.tpa) / (a.fga + b.fga), ftr: (a.fta + b.fta) / (a.fga + b.fga), ppp: 100 * fin / (poss(a) + poss(b)) };
+    if (v && Object.values(v).every(isFinite)) {
+      const lean = {}; for (const k of keys) { const h = res[k].slice(-800); lean[k] = h.length >= 60 ? mean(h) : 0; }
+      row.H = v.H - lean.H; row.leanRaw = v.H - fin;
+      if (open != null) {
+        const F = v.F - lean.F, C = v.C - lean.C, H = v.H - lean.H, C1 = v.C1 - lean.C1, FC = (F + C) / 2;
+        const d = { F: F - open, C: C - open, FC: FC - open, H: H - open, C1: C1 - open }, same = (x, s, t) => Math.sign(x) === s && Math.abs(x) >= t;
+        let tier = null, s = Math.sign(d.H);
+        if (same(d.H, s, 10) && same(d.FC, s, 5)) tier = 'Top'; else if (same(d.H, s, 7) && same(d.FC, s, 5)) tier = 'Strong';
+        else { s = Math.sign(d.F); if (['F', 'C', 'FC', 'H'].every(k => same(d[k], s, 5))) tier = 'Base'; }
+        if (tier && same(d.C1, s, 3) && fin !== open) { const win = (fin > open) === (s > 0), o = g.lines.overOdds, u = g.lines.underOdds, pr = s > 0 ? (o && o[0]) : (u && u[0]);
+          row.bet = { tier, win, u: win ? { Top: 2, Strong: 1.5, Base: 1 }[tier] * pay(pr) : -{ Top: 2, Strong: 1.5, Base: 1 }[tier] }; }
+        if (Math.abs(d.H) >= 5 && close != null && close !== open) row.clv = Math.sign(close - open) === Math.sign(d.H);
+      }
+      for (const k of keys) res[k].push(v[k] - fin);
+    }
+    rows.push(row);
+  }
+  const last = (arr, n) => arr.slice(-n);
+  const pct = arr => arr.length ? +(100 * arr.filter(Boolean).length / arr.length).toFixed(1) : null;
+  // Vegas
+  const clv = rows.filter(r => r.clv != null).map(r => r.clv), wl = rows.filter(r => r.open != null && r.close != null);
+  const vegas = { clv50: pct(last(clv, 50)), clv300: pct(last(clv, 300)), clvSeason: pct(clv), clvN: clv.length, backtest: 70,
+    openMiss50: r1(mean(last(wl, 50).map(r => Math.abs(r.fin - r.open)))), openMissSeason: r1(mean(wl.map(r => Math.abs(r.fin - r.open)))),
+    move50: r2(mean(last(wl, 50).map(r => Math.abs(r.close - r.open)))), moveSeason: r2(mean(wl.map(r => Math.abs(r.close - r.open)))) };
+  vegas.light = vegas.clv300 == null || clv.length < 100 ? 'gray' : vegas.clv300 >= 62 ? 'green' : vegas.clv300 >= 55 ? 'yellow' : 'red';
+  // Style
+  const st = k => ({ last50: r2(mean(last(rows, 50).map(r => r[k]))), last300: r2(mean(last(rows, 300).map(r => r[k]))), season: r2(mean(rows.map(r => r[k]))) });
+  const lr = rows.filter(r => r.leanRaw != null).map(r => r.leanRaw);
+  const style = { games: rows.length, pace: st('pace'), threeRate: st('r3'), ftRate: st('ftr'), ppp: st('ppp'), lean50: r1(mean(last(lr, 50))), lean800: r1(mean(last(lr, 800))) };
+  const dp = Math.abs(style.pace.last300 - style.pace.season), dl = Math.abs((style.lean50 ?? 0) - (style.lean800 ?? 0));
+  style.light = rows.length < 300 ? 'gray' : (dp >= 3 || dl >= 5) ? 'red' : (dp >= 2 || dl >= 3) ? 'yellow' : 'green';
+  // Results (paper playbook on this season's finished games, walk-forward)
+  const bets = rows.filter(r => r.bet).map(r => r.bet);
+  const rec = arr => { const w = arr.filter(b => b.win).length; return { w, l: arr.length - w, pct: pct(arr.map(b => b.win)), units: r1(arr.reduce((s, b) => s + b.u, 0)) }; };
+  let cus = 0, cusMax = 0; for (const b of bets) { cus = Math.max(0, cus + (0.56 - (b.win ? 1 : 0))); cusMax = Math.max(cusMax, cus); }
+  const results = { last50: rec(last(bets, 50)), last150: rec(last(bets, 150)), season: rec(bets), byTier: Object.fromEntries(['Top', 'Strong', 'Base'].map(t => [t, rec(bets.filter(b => b.tier === t))])), cusum: r1(cus), alarmAt: 8 };
+  const p150 = results.last150.pct;
+  results.light = bets.length < 50 ? 'gray' : (cus >= 8 || p150 < 52.4) ? 'red' : p150 < 55 ? 'yellow' : 'green';
+  return { updated: new Date().toISOString(), vegas, style, results };
+}
 async function main() {
   const args = process.argv.slice(2);
   if (args[0] === '--test') { // offline check against a saved season
@@ -262,6 +314,7 @@ async function main() {
     console.log(JSON.stringify(up.slice(0, 400).map(g => ({ id: g.id, F: F[g.id], C: C[g.id] }))));
     return;
   }
+  if (args[0] === '--drift') { const st = JSON.parse(fs.readFileSync(args[1], 'utf8')).games; const dn = Object.values(st).filter(g => g.teams && g.teams.every(t => t.pts != null)); modelF(dn, [], 60); const Cx = modelC(dn, dn); console.log(JSON.stringify(drift(dn, Cx), null, 1)); return; }
   const store = JSON.parse(fs.readFileSync('data/ncaa-games.json', 'utf8')).games;
   const done = Object.values(store).filter(g => g.teams && g.teams.every(t => t.pts != null));
   const today = etDay(new Date().toISOString()), tomorrow = etDay(new Date(Date.now() + 864e5).toISOString());
@@ -275,7 +328,7 @@ async function main() {
   if (P1g.length) { modelF(done, up, 60, { prior: [[P1g, 1, 0.08], [P2g, 2, 0.02]], era: 'auto', store: PF2 }); PB2 = playbook(done, up, C, PF2); }
   const games = up.map(g => { const p = pick(g, F[g.id], C[g.id]), corr = p ? { Fc: +(p.F - B.F).toFixed(1), Cc: +(p.C - B.C).toFixed(1), FCc: +(p.FC - (B.F + B.C) / 2).toFixed(1) } : {}; return { id: g.id, pb: PB.out[g.id] || null, pb2: PB2.out[g.id] || null, date: g.date, day: etDay(g.date), away: g.teams.find(t => !t.home) || g.teams[0], home: g.teams.find(t => t.home) || g.teams[1], neutral: g.neutral, conf: g.confGame, book: g.lines && g.lines.book, ...(p || {}), ...corr }; })
     .sort((x, y) => (x.date < y.date ? -1 : 1));
-  fs.writeFileSync('data/ncaa-picks.json', JSON.stringify({ updated: new Date().toISOString(), bias: { F: +B.F.toFixed(2), C: +B.C.toFixed(2), games: B.games, days: B.days }, playbookLean: PB.lean, playbookGames: PB.games, playbook2Lean: PB2.lean, playbook2Games: PB2.games, rule: 'F and C each 5+ off the opening total, same side (A = both 8+, B = both 5+, C = average 5+ only, track-only)', games }));
+  fs.writeFileSync('data/ncaa-picks.json', JSON.stringify({ updated: new Date().toISOString(), bias: { F: +B.F.toFixed(2), C: +B.C.toFixed(2), games: B.games, days: B.days }, playbookLean: PB.lean, playbookGames: PB.games, playbook2Lean: PB2.lean, playbook2Games: PB2.games, drift: drift(done, C), rule: 'F and C each 5+ off the opening total, same side (A = both 8+, B = both 5+, C = average 5+ only, track-only)', games }));
   const logFile = 'data/ncaa-picks-log.json', log = fs.existsSync(logFile) ? JSON.parse(fs.readFileSync(logFile, 'utf8')) : { picks: {} };
   for (const g of games) { if (g.F == null) continue; const old = log.picks[g.id]; if (old && old.result) continue;
     // keep the first-seen opener and model numbers (the bet we would have made), refresh current line
