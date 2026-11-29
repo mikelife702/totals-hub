@@ -38,12 +38,12 @@ const LG_SPLIT = { rs: 0.641, pR: 0.594, pJ: 0.385 }; // fallback rim/jumper spl
 // opt (version F2, Nov 28): prior = [[games, age, weight per game], ...] keeps past seasons' games as history at a fixed weight;
 // era = 'auto' rescales prior-season stats to this season's league level in Nov–Dec; store = where pieces go (default PF).
 function modelF(done, upcoming, minBias, opt = {}) {
-  const games = done.concat(upcoming.map(g => ({ ...g, _up: true }))).filter(g => g._up || g.mins === 40)
+  const games = done.concat(upcoming.map(g => ({ ...g, _up: true }))).filter(g => g._up || g.mins >= 40)
     .sort((a, b) => a.date < b.date ? -1 : 1);
   const H = {}, pred = {}, STORE = opt.store || PF, PW = {}; let graded = [];
   for (const [pg, age, wt] of (opt.prior || [])) { PW[age] = wt;
-    for (const g of pg) { if (g.mins !== 40 || !g.teams || g.teams.length !== 2 || !g.teams.every(t => t.fga > 0)) continue;
-      const [a, b] = g.teams, sa = side(g, a, b), sb = side(g, b, a), gp = (sa.poss + sb.poss) / 2, d = dnum(etDay(g.date));
+    for (const g of pg) { if (!(g.mins >= 40) || !g.teams || g.teams.length !== 2 || !g.teams.every(t => t.fga > 0)) continue;
+      const [a, b] = g.teams, sa = side(g, a, b), sb = side(g, b, a), gp = (sa.poss + sb.poss) / 2 * 40 / (g.mins || 40), d = dnum(etDay(g.date));
       (H[a.id] = H[a.id] || []).push({ age, d, o: sa, y: sb, opp: b.id, gp }); (H[b.id] = H[b.id] || []).push({ age, d, o: sb, y: sa, opp: a.id, gp }); } }
   const days = [...new Set(games.map(g => etDay(g.date)))].sort();
   for (const day of days) {
@@ -89,7 +89,7 @@ function modelF(done, upcoming, minBias, opt = {}) {
         if (g._up) pred[g.id] = v - bias; else { out.push({ p: v, final: a.pts + b.pts }); pred[g.id] = v - bias; }
       }
     }
-    for (const g of today) { if (g._up) continue; const [a, b] = g.teams, sa = side(g, a, b), sb = side(g, b, a), gp = (sa.poss + sb.poss) / 2, d = dnum(day);
+    for (const g of today) { if (g._up) continue; const [a, b] = g.teams, sa = side(g, a, b), sb = side(g, b, a), gp = (sa.poss + sb.poss) / 2 * 40 / (g.mins || 40), d = dnum(day);
       (H[a.id] = H[a.id] || []).push({ d, o: sa, y: sb, opp: b.id, gp }); (H[b.id] = H[b.id] || []).push({ d, o: sb, y: sa, opp: a.id, gp }); }
     graded = graded.concat(out);
   }
@@ -106,7 +106,7 @@ function modelC(done, upcoming) {
     const R = computeRatings(train, { ...CFG, halfLife: 90 }, new Date(day + 'T12:00:00Z'));
     const R30 = computeRatings(train, { ...CFG, halfLife: 30 }, new Date(day + 'T12:00:00Z'));
     const tr = train.filter(g => g.mins === 40); let LP = 0, LN = 0; tr.forEach(g => g.teams.forEach(t => { LP += poss(t); LN++; })); const lgPace = LP / LN;
-    const hist = {}; train.slice().sort((x, y) => x.date < y.date ? -1 : 1).forEach(g => { const p = (poss(g.teams[0]) + poss(g.teams[1])) / 2; g.teams.forEach(t => (hist[t.id] = hist[t.id] || []).push(p)); });
+    const hist = {}; train.slice().sort((x, y) => x.date < y.date ? -1 : 1).forEach(g => { const p = (poss(g.teams[0]) + poss(g.teams[1])) / 2 * 40 / (g.mins || 40); g.teams.forEach(t => (hist[t.id] = hist[t.id] || []).push(p)); });
     const prof = (X, Y) => { const Lg = R.lg, k = key => X.f['o_' + key] * Y.f['d_' + key] / Lg[key];
       const tpar = k('tpar'), tp = k('tp'), p2 = k('p2'), tov = k('tov'), orb = k('orb'), ftr = k('ftr'), fg = tpar * tp + (1 - tpar) * p2;
       const fpt = (1 - tov) / (1 - orb * (1 - fg) + FTC * ftr); return fpt * (tpar * 3 * tp + (1 - tpar) * 2 * p2) + fpt * ftr * (X.ftp || Lg.ftp); };
@@ -264,7 +264,7 @@ function drift(done, Cpred, FS = PF) {
     const [a, b] = g.teams, fin = a.pts + b.pts, open = g.lines && g.lines.open != null ? g.lines.open : null, close = g.lines && g.lines.close != null ? g.lines.close : null;
     const f = FS[g.id], c = PC[g.id], c1 = PC1[g.id], c3 = Cpred[g.id];
     const v = f && c && c1 != null && c3 != null ? { F: f.pace * f.ppp, C: c3, H: c.pace * f.ppp, C1: c1 } : null;
-    const row = { fin, open, close, pace: (poss(a) + poss(b)) / 2, r3: (a.tpa + b.tpa) / (a.fga + b.fga), ftr: (a.fta + b.fta) / (a.fga + b.fga), ppp: 100 * fin / (poss(a) + poss(b)) };
+    const row = { fin, open, close, pace: (poss(a) + poss(b)) / 2 * 40 / (g.mins || 40), r3: (a.tpa + b.tpa) / (a.fga + b.fga), ftr: (a.fta + b.fta) / (a.fga + b.fga), ppp: 100 * fin / (poss(a) + poss(b)) };
     if (v && Object.values(v).every(isFinite)) {
       const lean = {}; for (const k of keys) { const h = res[k].slice(-800); lean[k] = h.length >= 60 ? mean(h) : 0; }
       row.H = v.H - lean.H; row.leanRaw = v.H - fin;
