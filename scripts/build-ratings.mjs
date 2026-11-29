@@ -124,9 +124,33 @@ function compactGame(sum, cfg) {
       home: c.homeAway === 'home', pts: num(c.score), ...b } : null;
   });
   if (teams.length !== 2 || teams.some(t => !t || !t.fga)) return null;
-  const per = (comp.status && comp.status.period) || cfg.periods;
+  // periods played: status.period is often missing in summaries, so also count linescores and play-by-play periods (OT detection, Nov 29)
+  const lsN = Math.max(0, ...comp.competitors.map(c => (c.linescores || []).length));
+  const plN = Math.max(0, ...(sum.plays || []).map(p => (p.period && p.period.number) || 0));
+  const per = Math.max((comp.status && comp.status.period) || 0, lsN, plN) || cfg.periods;
   return { id: String(sum.header.id), date: comp.date, neutral: !!comp.neutralSite, confGame: !!comp.conferenceCompetition,
     mins: cfg.mins + Math.max(0, per - cfg.periods) * cfg.ot, teams, lines: parseLines(sum), halves: parseHalves(sum, cfg), v: 3 };
+}
+
+// Overtime backfill (Nov 29): games stored before OT detection all say 40 minutes. The late-game pull has each team's
+// score with 4:00 left + points in the last 4 minutes of regulation, so regulation total vs final = OT points.
+// Sets g.mins = regulation + 5 per OT (OT count ~ OT points / 17) and g.ot; models count pace per 40 regulation minutes.
+export function applyOT(store, lateFile, cfg = { mins: 40, ot: 5 }) {
+  if (!fs.existsSync(lateFile)) return 0;
+  let L; try { L = JSON.parse(fs.readFileSync(lateFile, 'utf8')); } catch (e) { return 0; }
+  const F = L.fields || [], G = L.games || {}, iA = F.indexOf('scoreAt4'), iP = F.indexOf('pts4');
+  if (iA < 0 || iP < 0) return 0;
+  let n = 0;
+  for (const g of Object.values(store.games)) {
+    if (g.otChecked || !g.teams || g.teams.length !== 2) continue;
+    const T = G[g.id]; if (!T) continue;
+    const A = T[g.teams[0].id], B = T[g.teams[1].id]; if (!A || !B) continue;
+    const x = g.teams[0].pts + g.teams[1].pts - (A[iA] + A[iP] + B[iA] + B[iP]);
+    g.otChecked = true; if (x < 0 || x > 80) continue;
+    const ot = x > 0 ? Math.min(4, Math.max(1, Math.round(x / 17))) : 0;
+    if (ot && g.mins <= cfg.mins) { g.mins = cfg.mins + ot * cfg.ot; g.ot = ot; n++; }
+  }
+  return n;
 }
 
 async function updateGames(lg, cfg) {
@@ -163,6 +187,7 @@ async function updateGames(lg, cfg) {
     if (m) { g.neutral = m.neutral; g.confGame = m.confGame; }
     g.teams.forEach(t => { if (confTeams[t.id]) t.conf = confTeams[t.id]; });
   }
+  applyOT(store, path.join(DATA, lg + '-late.json'), cfg);
   store.updated = new Date().toISOString();
   fs.writeFileSync(file, JSON.stringify(store));
   console.log(lg + ': added ' + added + ', total ' + Object.keys(store.games).length);
