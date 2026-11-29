@@ -155,6 +155,8 @@ async function upcomingGames(days) {
       const t = (pc && pc.total) || {}, ov = t.over || {}, un = t.under || {};
       const lines = pc ? { book: pc.provider && pc.provider.name, open: num(ov.open && ov.open.line), close: num(ov.close && ov.close.line) ?? (pc.overUnder != null ? +pc.overUnder : null),
         overOdds: [num(ov.open && ov.open.odds), num(ov.close && ov.close.odds)], underOdds: [num(un.open && un.open.odds), num(un.close && un.close.odds)] } : null;
+      if (lines) { const hs = (pc.pointSpread && pc.pointSpread.home) || {}, sl = x => { if (!x || x.line == null) return null; const v = String(x.line); if (/pk|even/i.test(v)) return 0; const n = parseFloat(v); return isNaN(n) ? null : n; };
+        lines.spreadOpen = sl(hs.open); lines.spreadClose = sl(hs.close); lines.spread = pc.spread != null ? +pc.spread : null; }
       out.push({ id: String(e.id), date: e.date, teams, neutral: !!c.neutralSite, confGame: !!c.conferenceCompetition, lines });
     }
   }
@@ -231,7 +233,9 @@ function playbook(done, up, Cpred, FS = PF) {
   const out = {};
   for (const g of up) {
     const v = raw(g), open = g.lines && g.lines.open != null ? g.lines.open : null; if (!v || open == null) continue;
-    const F = v.F - lean.F, C = v.C - lean.C, H = v.H - lean.H, H2 = v.H2 - lean.H2, C1 = v.C1 - lean.C1, FC = (F + C) / 2;
+    // blowout bump (Nov 29): +1 to every model when the opening spread is 20+ (bench-vs-bench garbage time scores more than team averages; 4-season test 36–38 → 36–28 at 20+)
+    const spO = g.lines.spreadOpen != null ? g.lines.spreadOpen : g.lines.spread, blow = spO != null && Math.abs(spO) >= 20 ? 1 : 0;
+    const F = v.F - lean.F + blow, C = v.C - lean.C + blow, H = v.H - lean.H + blow, H2 = v.H2 - lean.H2 + blow, C1 = v.C1 - lean.C1 + blow, FC = (F + C) / 2;
     const d = { F: F - open, C: C - open, FC: FC - open, H: H - open, H2: H2 - open, C1: C1 - open };
     const sideOf = x => Math.sign(x), same = (x, s, t) => sideOf(x) === s && Math.abs(x) >= t;
     let tier = null, s = sideOf(d.H);
@@ -245,7 +249,7 @@ function playbook(done, up, Cpred, FS = PF) {
     else { s2 = sideOf(d.H2); if (same(d.H2, s2, 7) && same(d.FC, s2, 5)) t2 = 'Strong'; else { s2 = sideOf(d.F); if (['F', 'C', 'FC', 'H'].every(k => same(d[k], s2, 5))) t2 = 'Base'; } }
     const skip2 = !!t2 && !same(d.C1, s2, 3);
     const cur = g.lines.close != null ? g.lines.close : null;
-    out[g.id] = { F: +F.toFixed(1), C: +C.toFixed(1), FC: +FC.toFixed(1), H: +H.toFixed(1), C1: +C1.toFixed(1), gapH: +d.H.toFixed(1), gapFC: +d.FC.toFixed(1),
+    out[g.id] = { blow, F: +F.toFixed(1), C: +C.toFixed(1), FC: +FC.toFixed(1), H: +H.toFixed(1), C1: +C1.toFixed(1), gapH: +d.H.toFixed(1), gapFC: +d.FC.toFixed(1),
       tier, side: tier ? (s > 0 ? 'OVER' : 'UNDER') : null, skip, units: tier && !skip ? { Top: 2, Strong: 1.5, Base: 1 }[tier] : 0,
       gapNow: tier && cur != null ? +((s > 0 ? 1 : -1) * ((tier === 'Base' ? FC : H) - cur)).toFixed(1) : null,
       H2: +H2.toFixed(1), h2: t2 ? { tier: t2, side: s2 > 0 ? 'OVER' : 'UNDER', skip: skip2, units: skip2 ? 0 : { Top: 2, Strong: 1.5, Base: 1 }[t2] } : null };
