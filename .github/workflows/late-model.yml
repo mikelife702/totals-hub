@@ -18,11 +18,15 @@ jobs:
         run: node scripts/pull-late.mjs ncaa
       - name: Build late model
         run: node scripts/build-late-model.mjs
+      - name: Pull this season's referee crews (new games only)
+        run: node scripts/pull-officials.mjs ncaa
+      - name: Build halftime v2 data (crew ratings, team steals normals)
+        run: node scripts/build-htv2.mjs
       - name: Commit
         run: |
           git config user.name "totals-hub-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/ncaa-late.json data/late-model.json
+          git add data/ncaa-late.json data/late-model.json data/ncaa-officials.json data/htv2.json
           git commit -m "Late-game model refresh" || echo "nothing to commit"
           git pull --rebase
           git push
