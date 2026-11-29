@@ -32,6 +32,16 @@ for (const s of seasons) {
     rows[s].push({ date: g.date, a: a.id, b: b.id, ra, rb });
   }
 }
+// halftime OT re-pricing (Nov 29): P(OT | opening spread band, favorite's halftime margin) vs P(OT | spread band)
+const HSB = [[0, 3.5], [4, 8], [8.5, 12], [12.5, 999]], HHB = [[-99, -6], [-5, -1], [0, 5], [6, 10], [11, 15], [16, 99]];
+const hcell = HSB.map(() => HHB.map(() => [0, 0])), hsp = HSB.map(() => [0, 0]);
+for (const s of seasons) { const G = (read('data/' + s + '-games.json') || {}).games || {};
+  for (const g of Object.values(G)) { if (!g.otChecked || !g.halves || !g.lines || g.lines.spreadOpen == null || !g.teams || g.teams.length !== 2) continue;
+    const h = g.teams.find(t => t.home), w = g.teams.find(t => !t.home); if (!h || !w || !g.halves[h.id] || !g.halves[w.id]) continue;
+    const fav = g.lines.spreadOpen <= 0 ? h : w, dog = fav === h ? w : h, m = g.halves[fav.id][0].pts - g.halves[dog.id][0].pts, sp = Math.abs(g.lines.spreadOpen);
+    const i = HSB.findIndex(([x, y]) => sp >= x && sp <= y), j = HHB.findIndex(([x, y]) => m >= x && m <= y); if (i < 0 || j < 0) continue;
+    const ot = g.mins > 40 ? 1 : 0; hcell[i][j][0]++; hcell[i][j][1] += ot; hsp[i][0]++; hsp[i][1] += ot; } }
+const otHalf = { sb: HSB, hb: HHB, p: hcell.map(r => r.map(([n, o]) => n >= 40 ? +(o / n).toFixed(3) : null)), n: hcell.map(r => r.map(c => c[0])), sp: hsp.map(([n, o]) => n ? +(o / n).toFixed(3) : null) };
 const table = {}; for (const k in CK) table[k] = acc[k].map(v => v.length ? +mean(v).toFixed(2) : null);
 const n = {}; for (const k in CK) n[k] = acc[k].map(v => v.length);
 // per-team share of the 5:00 table (each team's own last-5 points vs half the band average)
@@ -52,5 +62,5 @@ if (cur) add(cur, 1);
 const K = 12, teams = {};
 for (const t in T) teams[t] = { off: +(T[t].o / (T[t].no + K)).toFixed(2), def: +(T[t].d / (T[t].nd + K)).toFixed(2), n: Math.round(T[t].no) };
 fs.writeFileSync('data/late-model.json', JSON.stringify({ updated: new Date().toISOString(), bands: BANDS.map(([x, y]) => y > 99 ? x + '+' : x + '–' + y), table, n, teams, seasons, avgClose: +mean(closes).toFixed(2), last10: +mean(acc[10].flat()).toFixed(2),
-  ot: { bands: OTB.map(([x, y]) => y > 99 ? x + '+' : x === y ? String(x) : x + '–' + y), p: Object.fromEntries(Object.keys(CK).map(k => [k, otAcc[k].map(([n, o]) => n ? +(o / n).toFixed(3) : null)])), n: Object.fromEntries(Object.keys(CK).map(k => [k, otAcc[k].map(c => c[0])])), pts: otPts.length ? +mean(otPts).toFixed(1) : 17 } }));
+  ot: { bands: OTB.map(([x, y]) => y > 99 ? x + '+' : x === y ? String(x) : x + '–' + y), p: Object.fromEntries(Object.keys(CK).map(k => [k, otAcc[k].map(([n, o]) => n ? +(o / n).toFixed(3) : null)])), n: Object.fromEntries(Object.keys(CK).map(k => [k, otAcc[k].map(c => c[0])])), pts: otPts.length ? +mean(otPts).toFixed(1) : 17 }, otHalf }));
 console.log('late model: table', JSON.stringify(table), 'teams', Object.keys(teams).length, 'OT pts', otPts.length ? mean(otPts).toFixed(1) : '-', 'OT p@4', JSON.stringify(otAcc[4].map(([n, o]) => n ? (o / n).toFixed(3) : null)));
