@@ -1,0 +1,31 @@
+name: Overtime backfill (one-time)
+on:
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: 'Seasons to mark (space separated)'
+        default: 'ncaa2023 ncaa2024 ncaa2025 ncaa'
+permissions:
+  contents: write
+concurrency:
+  group: ratings
+  cancel-in-progress: false
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Mark overtime games from the late-game pulls
+        run: node scripts/fix-ot.mjs ${{ github.event.inputs.seasons }}
+      - name: Commit
+        run: |
+          git config user.name "totals-hub-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/*-games.json
+          git commit -m "Mark overtime games (regulation-minute pace)" || echo "nothing to commit"
+          git pull --rebase
+          git push
