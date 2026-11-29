@@ -249,7 +249,11 @@ function playbook(done, up, Cpred, FS = PF) {
     else { s2 = sideOf(d.H2); if (same(d.H2, s2, 7) && same(d.FC, s2, 5)) t2 = 'Strong'; else { s2 = sideOf(d.F); if (['F', 'C', 'FC', 'H'].every(k => same(d[k], s2, 5))) t2 = 'Base'; } }
     const skip2 = !!t2 && !same(d.C1, s2, 3);
     const cur = g.lines.close != null ? g.lines.close : null;
-    out[g.id] = { blow, F: +F.toFixed(1), C: +C.toFixed(1), FC: +FC.toFixed(1), H: +H.toFixed(1), C1: +C1.toFixed(1), gapH: +d.H.toFixed(1), gapFC: +d.FC.toFixed(1),
+    // tags (Nov 29): PRIME = playbook bet in a pick'em game (spread 1–2.5) with hybrid 8+ (4 seasons 111–51, 68.5%); HALF = watch list (holiday/neutral non-conference events; campus conference games at 3–4.5)
+    const asp = spO != null ? Math.abs(spO) : null, live = !!tier && !skip;
+    const prime = live && asp != null && asp >= 1 && asp <= 2.5 && Math.abs(d.H) >= 8;
+    const half = live && !prime && ((g.neutral && !g.confGame) || (!g.neutral && g.confGame && asp != null && asp >= 3 && asp <= 4.5));
+    out[g.id] = { blow, sp: spO, prime, half, F: +F.toFixed(1), C: +C.toFixed(1), FC: +FC.toFixed(1), H: +H.toFixed(1), C1: +C1.toFixed(1), gapH: +d.H.toFixed(1), gapFC: +d.FC.toFixed(1),
       tier, side: tier ? (s > 0 ? 'OVER' : 'UNDER') : null, skip, units: tier && !skip ? { Top: 2, Strong: 1.5, Base: 1 }[tier] : 0,
       gapNow: tier && cur != null ? +((s > 0 ? 1 : -1) * ((tier === 'Base' ? FC : H) - cur)).toFixed(1) : null,
       H2: +H2.toFixed(1), h2: t2 ? { tier: t2, side: s2 > 0 ? 'OVER' : 'UNDER', skip: skip2, units: skip2 ? 0 : { Top: 2, Strong: 1.5, Base: 1 }[t2] } : null };
