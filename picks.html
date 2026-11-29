@@ -38,6 +38,13 @@ tr.B td{background:#f1faf3}
 .tTop{background:#1f3a5f;color:#fff}.tStrong{background:#3b6ea5;color:#fff}.tBase{background:#9db7d6;color:#10243d}.tSkip{background:#e5e7eb;color:#888;text-decoration:line-through}
 tr.P td{background:#eef4fb}
 th.pb,td.pb{border-left:2px solid #c9d6e6}
+.drift{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px;margin:10px 0}
+.dcard{border-radius:8px;padding:10px 12px;border:1px solid #dde3ea;background:#fff}
+.dcard h3{margin:0 0 6px;font-size:14px;display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
+.dot.green{background:#1e9e55}.dot.yellow{background:#e8b21f}.dot.red{background:#d33c3c}.dot.gray{background:#aab4c0}
+.dcard table{width:100%;font-size:12.5px;border-collapse:collapse}.dcard td{padding:2px 0}.dcard td+td{text-align:right}
+.dcard .why{font-size:12px;color:#555;margin-top:6px}
 </style>
 </head>
 <body>
@@ -48,6 +55,10 @@ th.pb,td.pb{border-left:2px solid #c9d6e6}
 <main>
 <div class="warn"><b>Two rules side by side.</b> <b>Playbook (Nov 28, blue):</b> Top = hybrid (C pace × F points per trip) 10+ off the opener with F + C 5+ same side, 2 units · Strong = hybrid 7+ with F + C 5+, 1.5 units · Base = F, C, F + C and hybrid all 5+ same side, 1 unit · skipped when Mike's C core is under 3 off the opener on that side. 3 seasons: Top ~60–63%, Strong ~57–58%, Base ~56%. Edge is at the opener: check "Edge vs now" — if the line has moved our way, size down or pass.<br><b>Original rule (green):</b> bet when <b>F and C are each 5+ points off the opening total, on the same side</b>. Tier A = both 8+, Tier B = both 5+. Tier C (only the average is 5+) is tracked, not bet.
 Past three seasons (opener, real prices): rule 57.6% (761 bets, +9% return). <b>Not proven forward yet</b>: track first, small stakes only after ~300 forward bets at 55%+. Edge is at the opener; once the line moves to our number it's gone.</div>
+
+<h2>Is the edge holding? (drift monitor)</h2>
+<p class="note">Rechecked every run on this season's finished games. Green = normal · yellow = watch · red = act (rules below each light).</p>
+<div class="drift" id="drift"></div>
 
 <h2>Forward record (logged before tip-off)</h2>
 <p class="note"><b>Playbook</b> (units = tier size; starts Nov 28)</p>
@@ -91,7 +102,21 @@ async function load() {
   document.getElementById('upd').textContent = 'Updated ' + new Date(P.updated).toLocaleString('en-US', { timeZone: 'America/New_York' }) + ' ET · lines: ' + ([...new Set(P.games.map(g => g.book).filter(Boolean))].join(', ') || '–');
   document.getElementById('all').onclick = () => { ALL = !ALL; document.getElementById('all').textContent = ALL ? 'Show bets only' : 'Show all games'; draw(); };
   if (P.bias) document.getElementById('biasnote').innerHTML = '<b>Bias correction now:</b> F runs ' + (P.bias.F >= 0 ? '+' : '') + P.bias.F.toFixed(1) + ', C ' + (P.bias.C >= 0 ? '+' : '') + P.bias.C.toFixed(1) + ' pts vs final scores this season (' + P.bias.games + ' games). The corrected row subtracts these; tracked only, not bet.';
-  record(); models(); draw(); logTable();
+  driftPanel(); record(); models(); draw(); logTable();
+}
+function driftPanel() {
+  const D = P && P.drift, el = document.getElementById('drift'); if (!el) return;
+  if (!D) { el.innerHTML = '<p class="note">Drift monitor appears after the next picks run.</p>'; return; }
+  const n = v => v == null ? '–' : v, pc = v => v == null ? '–' : v + '%', r = o => o && (o.w + o.l) ? o.w + '–' + o.l + ' (' + o.pct + '%, ' + (o.units >= 0 ? '+' : '') + o.units + 'u)' : '–';
+  const V = D.vegas, S = D.style, R = D.results, fx = (o, k, m = 1, d = 1) => o && o[k] != null ? (o[k] * m).toFixed(d) : '–';
+  const card = (light, title, rows, why) => '<div class="dcard"><h3><span class="dot ' + light + '"></span>' + title + '</h3><table>' + rows.map(x => '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>').join('') + '</table><div class="why">' + why + '</div></div>';
+  el.innerHTML =
+    card(V.light, '1 · Vegas', [['Line moved toward hybrid (gap 5+), last 50', pc(V.clv50)], ['… last 300', pc(V.clv300)], ['… season (' + V.clvN + ' games)', pc(V.clvSeason)], ['Backtest normal', '~' + V.backtest + '%'], ['Opener miss vs final, last 50 / season', n(V.openMiss50) + ' / ' + n(V.openMissSeason)], ['Open→close move, last 50 / season', n(V.move50) + ' / ' + n(V.moveSeason)]],
+      'Green 62%+ · yellow 55–62% · red under 55% (last 300). <b>Yellow/red:</b> books are pricing what we see → half units, Strong tier needs 9+.') +
+    card(S.light, '2 · Game style', [['Pace (poss/team) last 50 / 300 / season', fx(S.pace, 'last50') + ' / ' + fx(S.pace, 'last300') + ' / ' + fx(S.pace, 'season')], ['3PA share', fx(S.threeRate, 'last50', 100) + '% / ' + fx(S.threeRate, 'last300', 100) + '% / ' + fx(S.threeRate, 'season', 100) + '%'], ['FT rate (FTA/FGA)', fx(S.ftRate, 'last50', 100) + ' / ' + fx(S.ftRate, 'last300', 100) + ' / ' + fx(S.ftRate, 'season', 100)], ['Points per 100 trips', fx(S.ppp, 'last50') + ' / ' + fx(S.ppp, 'last300') + ' / ' + fx(S.ppp, 'season')], ['Hybrid lean (raw − final) last 50 / 800', (S.lean50 >= 0 ? '+' : '') + n(S.lean50) + ' / ' + (S.lean800 >= 0 ? '+' : '') + n(S.lean800)]],
+      'Yellow: pace (last 300) 2+ off the season, or model lean moved 3+ · red: 3+ / 5+. <b>Yellow/red:</b> the game is shifting faster than the model adjusts → lean on recent games, re-check the lean correction.') +
+    card(R.light, '3 · Our results (playbook, this season, walk-forward)', [['Last 50 bets', r(R.last50)], ['Last 150 bets', r(R.last150)], ['Season', r(R.season)], ['Top / Strong / Base', [R.byTier.Top, R.byTier.Strong, R.byTier.Base].map(o => o && (o.w + o.l) ? o.pct + '%' : '–').join(' / ')], ['Slump alarm (CUSUM, trips at ' + R.alarmAt + ')', n(R.cusum)]],
+      'Green 55%+ last 150 · yellow 52.4–55% · red under 52.4% or alarm tripped. <b>Red:</b> pause that tier, keep tracking on paper, resume when it recovers. Same rule as the picks table, graded vs the opener at real prices.');
 }
 function record() {
   const R = (LOG && LOG.record) || {}, c = document.getElementById('rec');
