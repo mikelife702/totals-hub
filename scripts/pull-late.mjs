@@ -4,7 +4,7 @@
 // scoreAt5 / scoreAt4 = the team's score with 5:00 / 4:00 left. fouls = fouls the team COMMITTED.
 // Run: node scripts/pull-late.mjs ncaa2025
 import fs from 'node:fs';
-export const FIELDS = ['fta5', 'ftm5', 'pts5', 'fouls5', 'fta4', 'ftm4', 'pts4', 'fouls4', 'scoreAt5', 'scoreAt4', 'fta2', 'pts2', 'fouls2', 'fga10', 'fgm10', 'tpa10', 'tpm10', 'pts10', 'fta10', 'fga5', 'fgm5', 'tpa5', 'tpm5', 'scoreAt10', 'fgaPre', 'fgmPre', 'tpaPre', 'tpmPre'];
+export const FIELDS = ['fta5', 'ftm5', 'pts5', 'fouls5', 'fta4', 'ftm4', 'pts4', 'fouls4', 'scoreAt5', 'scoreAt4', 'fta2', 'pts2', 'fouls2', 'fga10', 'fgm10', 'tpa10', 'tpm10', 'pts10', 'fta10', 'fga5', 'fgm5', 'tpa5', 'tpm5', 'scoreAt10', 'fgaPre', 'fgmPre', 'tpaPre', 'tpmPre', 'stl1', 'stl2', 'tov1', 'tov2'];
 export function late(s) {
   const comp = s.header && s.header.competitions && s.header.competitions[0];
   const cs = (comp && comp.competitors) || [];
@@ -35,6 +35,7 @@ export function late(s) {
     const made = isShot && !!p.scoringPlay;
     if (isShot) { const o = t >= 1800 ? 13 : 24; r[o]++; if (made) r[o + 1]++; if (is3) { r[o + 2]++; if (made) r[o + 3]++; } if (t >= 2100) { r[19]++; if (made) r[20]++; if (is3) { r[21]++; if (made) r[22]++; } } }
     if (t >= 1800) { r[17] += pts; if (isFT) r[18]++; }
+    const h2 = t >= 1200 ? 1 : 0; if (/^steal/i.test(tt)) r[28 + h2]++; if (/turnover/i.test(tt)) r[30 + h2]++;
   }
   for (const id of ids) { const h = id === homeId; rec[id][8] = h ? at5[0] : at5[1]; rec[id][9] = h ? at4[0] : at4[1]; rec[id][23] = h ? at10[0] : at10[1]; }
   return rec;
