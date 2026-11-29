@@ -346,7 +346,11 @@ function bounceAdj(BOUNCE,ids,hs,ts,possNow,remPoss,nms){
    ptsVol,pts3,m2:t.fgm-t.tpm,t2a,p2l,p2n,exp2:p2n+sh2,pts2,proj3a:t.tpa+r3,proj3m:t.tpm+r3*(p3n+sh3)});
   out.total+=ptsVol+pts3+pts2});
  return out}
-function breakEven(price){const p=+price;if(!p)return 110/210;return p<0?(-p)/(-p+100):100/(p+100)}
+// Prices: American odds (-115, +105) or prediction-market cents (Robinhood/Kalshi: 54, 54c, .54) -> American
+function amer(v){if(v==null||v==='')return null;const s=String(v).trim().toLowerCase();let x=parseFloat(s.replace(/[^0-9.+-]/g,''));if(isNaN(x)||!x)return null;
+ if(s.endsWith('c')||s.endsWith('¢')||(Math.abs(x)<100&&x>0)){const pr=x<1?x:x/100;if(!(pr>0&&pr<1))return null;return pr>=0.5?-Math.round(100*pr/(1-pr)):Math.round(100*(1-pr)/pr)}
+ return x}
+function breakEven(price){const p=amer(price);if(!p)return 110/210;return p<0?(-p)/(-p+100):100/(p+100)}
 
 function project(G){
  const c=CFG[G.lg],live=G.live;
@@ -717,7 +721,7 @@ function halfCalc(G){
  const score=live.order.reduce((s,t)=>s+(+live.teams[t].pts||0),0);
  let line=+G.h2||null,src=line?'2nd-half line you entered':null;
  if(!line&&atHalf&&live.dk&&live.dk.live){line=live.dk.live-score;src='implied from DK live total '+live.dk.live+' − score '+score;}
- const price=G.price&&G.price!=='-110'?+G.price:null;
+ const price=G.price&&G.price!=='-110'?amer(G.price):null;
  return{base,close,FC,h1,pred,x,parts,w,line,src,price,atHalf,after,cp,fp,score};
 }
 function halfCard(G){
@@ -780,6 +784,7 @@ function lateCard(G){
  h+='<tr><td><b>Ours</b> (score '+X.score+')</td><td><b>'+f1(X.E+X.nudge)+'</b></td><td><b>'+f1(X.pred)+'</b></td></tr>';
  if(X.book!=null)h+='<tr><td>Book ('+X.src+')</td><td>'+f1(rest)+'</td><td>'+f1(X.book)+'</td></tr>';
  h+='</table></div>';
+ const pa=amer(G.price);if(pa&&X.book!=null)h+='<p class="note">Price '+G.price+' → '+(pa>0?'+':'')+pa+' → you need to win <b>'+(100*breakEven(G.price)).toFixed(1)+'%</b>. Robinhood/Kalshi: type the contract price in cents (e.g. 54).</p>';
  if(gap!=null)h+='<div style="font-size:16px;margin:4px 0">Ours vs book: <b style="color:'+(Math.abs(gap)>=2?(gap>0?'#067647':'#b42318'):'#555')+'">'+(gap>0?'+':'')+gap.toFixed(1)+(Math.abs(gap)>=2?' → lean '+(gap>0?'OVER':'UNDER'):' (no lean)')+'</b></div>';
  else h+='<p class="note">Enter the live total (box above) to compare with the book.</p>';
  h+='<p class="note">Table: 3 seasons of college games (~16,000), average points scored the rest of regulation by margin at 10:00 / 5:00 / 4:00 left (in between: interpolated; 10–13 min left: normal-play rate until 10:00, then the 10:00 table; under 4:00: scaled, rough), scaled by tonight\'s pregame total (cuts the miss ~3%; the game\'s own pace so far added nothing). Team part: how these two teams score and allow late vs the league in the same spot (shrunk; predicts the last 5 min ±1 pt, held 3 seasons). Regulation only (the book\'s total also counts overtime, worth ~0.5 pt on average, more in a 0–3 game). <b>Not yet tested against live lines</b> — log reads to build the record.</p>';
