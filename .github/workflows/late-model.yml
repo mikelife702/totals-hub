@@ -1,0 +1,28 @@
+name: Late-game model (daily)
+on:
+  schedule:
+    - cron: '50 9 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pull this season's late-game data (new games only)
+        run: node scripts/pull-late.mjs ncaa
+      - name: Build late model
+        run: node scripts/build-late-model.mjs
+      - name: Commit
+        run: |
+          git config user.name "totals-hub-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/ncaa-late.json data/late-model.json
+          git commit -m "Late-game model refresh" || echo "nothing to commit"
+          git pull --rebase
+          git push
