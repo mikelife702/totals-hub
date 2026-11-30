@@ -765,7 +765,8 @@ function halfCard(G){
  return h+'</div>';
 }
 let LATE;
-async function loadLate(){if(LATE!==undefined)return LATE;try{const r=await fetch('data/late-model.json',{cache:'no-cache'});LATE=r.ok?await r.json():null}catch(e){LATE=null}return LATE}
+let EG;
+async function loadLate(){if(EG===undefined){try{const r=await fetch('data/endgame.json',{cache:'no-cache'});EG=r.ok?await r.json():null}catch(e){EG=null}}if(LATE!==undefined)return LATE;try{const r=await fetch('data/late-model.json',{cache:'no-cache'});LATE=r.ok?await r.json():null}catch(e){LATE=null}return LATE}
 function lateLog(){try{return JSON.parse(localStorage.getItem('latelog_v1')||'[]')}catch(e){return[]}}
 function lateSave(L){try{localStorage.setItem('latelog_v1',JSON.stringify(L))}catch(e){}}
 function lateLogIt(){const x=window._lateLast;if(!x)return;const L=lateLog();L.push(x);lateSave(L);render();}
@@ -776,18 +777,19 @@ function lateCalc(G){
  const BA=[[0,2],[3,5],[6,8],[9,11],[12,14],[15,19],[20,999]],bi=BA.findIndex(([x,y])=>m>=x&&m<=y),tb=M.table;
  const at=k=>tb[k][bi];let E;
  const close=+G.L||(live.dk&&live.dk.close)||live.ou||null,sc=close&&M.avgClose?close/M.avgClose:1;
- if(T>=10)E=at(10)+(T-10)*(M.avgClose-M.last10)/30;else if(T>=5)E=at(5)+(at(10)-at(5))*(T-5)/5;else if(T>=4)E=at(4)+(at(5)-at(4))*(T-4);else E=at(4)*T/4;
+ if(T>=10)E=at(10)+(T-10)*(M.avgClose-M.last10)/30;else if(T>=5)E=at(5)+(at(10)-at(5))*(T-5)/5;else if(T>=4)E=at(4)+(at(5)-at(4))*(T-4);else if(EG&&EG.pts){const eg=k=>k===4?at(4):k===0?0:EG.pts[k][bi],lo=Math.floor(T);E=eg(lo)+(eg(lo+1)-eg(lo))*(T-lo)}else E=at(4)*T/4;
  E*=sc;
  const tm=id=>M.teams[id]||{off:0,def:0,n:0},A=tm(a),B=tm(b);
  const nudge=(A.off+B.def+B.off+A.def)*Math.min(T,5)/5;
  let pOT=0,otE=0;const OT=M.ot;if(OT&&OT.p){const oi=OT.bands.length?[[0,0],[1,2],[3,4],[5,6],[7,9],[10,999]].findIndex(([x,y])=>m>=x&&m<=y):-1,q=k=>(OT.p[k]&&OT.p[k][oi])||0;
-  if(oi>=0){pOT=T>=10?q(10):T>=5?q(5)+(q(10)-q(5))*(T-5)/5:T>=4?q(4)+(q(5)-q(4))*(T-4):q(4);otE=0.5*pOT*(OT.pts||17)*sc}}
+  if(oi>=0){const eo=k=>k>=4?q(4):(EG&&EG.ot&&EG.ot[k]?EG.ot[k][oi]:q(4));pOT=T>=10?q(10):T>=5?q(5)+(q(10)-q(5))*(T-5)/5:T>=4?q(4)+(q(5)-q(4))*(T-4):T>=1?eo(Math.floor(T))+(eo(Math.floor(T)+1)-eo(Math.floor(T)))*(T-Math.floor(T)):eo(1);otE=0.5*pOT*(OT.pts||17)*sc}}
  const pred=score+E+nudge+otE;
+ let mv=null;if(EG&&EG.move&&T>=2.5&&T<=5.5){const k=T>=4.5?5:T>=3.5?4:3,MB=[[0,3],[4,6],[7,10],[11,13],[14,999]],j=MB.findIndex(([x,y])=>m>=x&&m<=y),row=EG.move[k]&&EG.move[k][j];if(row)mv={k,j,to2:row.to2,n:row.n,l2:EG.last2ByState,names:EG.moveBands}}
  const dk=live.dk;let book=+G.line||null,src=book?'live total you entered':null;
  if(!book&&dk&&dk.live&&!G.dkStale){book=+dk.live;src=(dk.prov||'DK')+' live total'}
  const lead=sa>sb?a:sb>sa?b:null;
  let fav=null,sp=null;if(dk&&dk.spread!=null){sp=Math.abs(dk.spread);const home=live.order.find(t=>live.teams[t].homeAway==='home');fav=dk.spread<0?home:live.order.find(t=>t!==home);if(dk.spread===0)fav=null}
- return{T,m,bi,E,nudge,pOT,otE,pred,score,book,src,A,B,a,b,lead,fav,sp,details:dk&&dk.details,close,sc};
+ return{T,m,bi,E,nudge,pOT,otE,pred,score,book,src,A,B,a,b,lead,fav,sp,details:dk&&dk.details,close,sc,mv};
 }
 function lateCard(G){
  const X=lateCalc(G);if(!X)return'';const live=G.live,nm=t=>live.teams[t].name,BL=['0–2','3–5','6–8','9–11','12–14','15–19','20+'];
@@ -805,10 +807,16 @@ function lateCard(G){
  h+='<tr><td><b>Ours</b> (score '+X.score+')</td><td><b>'+f1(X.E+X.nudge+X.otE)+'</b></td><td><b>'+f1(X.pred)+'</b></td></tr>';
  if(X.book!=null)h+='<tr><td>Book ('+X.src+')</td><td>'+f1(rest)+'</td><td>'+f1(X.book)+'</td></tr>';
  h+='</table></div>';
+ if(X.mv){const v=X.mv,lab=['close (0–3)','4–6','fouling zone 7–10','11–13','blowout 14+'],pc=x=>(100*(x||0)).toFixed(0)+'%';
+  h+='<div class="tblwrap"><table><tr><th colspan="3">Where games like this are by 2:00 left (margin '+v.names[v.j]+' at '+v.k+':00, '+v.n.toLocaleString()+' games)</th></tr><tr><th>Margin at 2:00</th><th>Share</th><th>Pts in last 2 min</th></tr>';
+  v.to2.forEach((x,i)=>{if(x>=0.01)h+='<tr><td>'+lab[i]+'</td><td>'+pc(x)+'</td><td>'+f1(v.l2[i])+'</td></tr>'});
+  h+='</table></div>';
+  if(v.j===3)h+='<div class="warn"><b>Swing state:</b> an 11–13 point game at '+v.k+':00 is a coin flip — about 3 in 10 tighten into the fouling zone, 3 in 10 blow out (≈'+f1(v.l2[2])+' vs ≈'+f1(v.l2[4])+' pts in the last 2 min). Watch the next 1–2 possessions before betting.</div>';
+  else if(v.j===2&&v.to2[4]+v.to2[3]>=0.2)h+='<p class="note">About '+pc(v.to2[3]+v.to2[4])+' of 7–10 games stretch to 11+ by 2:00 (late scoring drops ~2–3 pts when that happens).</p>';}
  const pa=amer(G.price);if(pa&&X.book!=null)h+='<p class="note">Price '+G.price+' → '+(pa>0?'+':'')+pa+' → you need to win <b>'+(100*breakEven(G.price)).toFixed(1)+'%</b>. Robinhood/Kalshi: type the contract price in cents (e.g. 54).</p>';
  if(gap!=null)h+='<div style="font-size:16px;margin:4px 0">Ours vs book: <b style="color:'+(Math.abs(gap)>=2?(gap>0?'#067647':'#b42318'):'#555')+'">'+(gap>0?'+':'')+gap.toFixed(1)+(Math.abs(gap)>=2?' → lean '+(gap>0?'OVER':'UNDER'):' (no lean)')+'</b></div>';
  else h+='<p class="note">Enter the live total (box above) to compare with the book.</p>';
- h+='<p class="note">Table: 3 seasons of college games (~16,000), average points scored the rest of regulation by margin at 10:00 / 5:00 / 4:00 left (in between: interpolated; 10–13 min left: normal-play rate until 10:00, then the 10:00 table; under 4:00: scaled, rough), scaled by tonight\'s pregame total (cuts the miss ~3%; the game\'s own pace so far added nothing). Team part: how these two teams score and allow late vs the league in the same spot (shrunk; predicts the last 5 min ±1 pt, held 3 seasons). Overtime row: chance of OT for this margin and time left (3 seasons: tied at 4:00 ≈23%, within 3–4 ≈14%, 10+ ≈2%) × average OT points (~19), counted at half because an over/under line sits at the middle outcome and most close games still end in regulation (half matched the actual middle outcome in close games, 2 seasons); the book\'s total counts overtime (under 4:00 the chance uses the 4:00 table, rough). <b>Not yet tested against live lines</b> — log reads to build the record.</p>';
+ h+='<p class="note">Table: 3 seasons of college games (~16,000), average points scored the rest of regulation by margin at 10:00 / 5:00 / 4:00 left (in between: interpolated; 10–13 min left: normal-play rate until 10:00, then the 10:00 table; under 4:00: play-by-play tables at 3:00 / 2:00 / 1:00 from 13,571 games, so the last-minute surge in 4–9 point games and the blowout slowdown are counted), scaled by tonight\'s pregame total (cuts the miss ~3%; the game\'s own pace so far added nothing). Team part: how these two teams score and allow late vs the league in the same spot (shrunk; predicts the last 5 min ±1 pt, held 3 seasons). Overtime row: chance of OT for this margin and time left (3 seasons: tied at 4:00 ≈23%, within 3–4 ≈14%, 10+ ≈2%) × average OT points (~19), counted at half because an over/under line sits at the middle outcome and most close games still end in regulation (half matched the actual middle outcome in close games, 2 seasons); the book\'s total counts overtime (under 4:00 the chance comes from the 3:00 / 2:00 / 1:00 play-by-play tables, e.g. tied at 1:00 ≈29%). \"Where games like this are by 2:00\" (5:30–2:30 left): how often a game with this margin tightens, holds or blows out by 2:00, and what the last 2 minutes score in each case. <b>Not yet tested against live lines</b> — log reads to build the record.</p>';
  window._lateLast=gap!=null?{id:G.id,day:new Date().toISOString().slice(0,10),game:nm(X.a)+' vs '+nm(X.b),T:+X.T.toFixed(1),m:X.m,score:X.score,pred:+X.pred.toFixed(1),book:X.book,side:gap>0?'OVER':'UNDER',gap:+gap.toFixed(1)}:null;
  const L=lateLog(),mine=L.filter(r=>r.id===G.id);
  if(gap!=null&&Math.abs(gap)>=2)h+='<div class="row"><button onclick="lateLogIt()">Log this read</button></div>';
