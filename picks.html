@@ -133,11 +133,14 @@ function record() {
 }
 const PAST = { 'C3-trimmed (Mike)|5': ['601–507 · 54.2%', '105–83 · 55.9%'], 'C3-trimmed (Mike)|8': ['150–115 · 56.6%', '15–7 · 68.2%'],
   'F (Claude)|5': ['533–422 · 55.8%', '277–250 · 52.6%'], 'F (Claude)|8': ['140–103 · 57.6%', '48–37 · 56.5%'],
-  'F + C combined|5': ['447–355 · 55.7%', '109–94 · 53.7%'], 'F + C combined|8': ['99–57 · 63.5%', '13–8 · 61.9%'] };
+  'F + C combined|5': ['447–355 · 55.7%', '109–94 · 53.7%'], 'F + C combined|8': ['99–57 · 63.5%', '13–8 · 61.9%'],
+  'Hybrid (C pace × F scoring)|5': ['593–484 · 55.1%', '296–251 · 54.1%'], 'Hybrid (C pace × F scoring)|8': ['173–122 · 58.6%', '61–39 · 61.0%'],
+  'H2 (70/30 pace × F scoring)|5': ['585–462 · 55.9%', '271–236 · 53.5%'], 'H2 (70/30 pace × F scoring)|8': ['149–108 · 58.0%', '58–35 · 62.4%'],
+  'C core (Mike original)|5': ['534–457 · 53.9%', '193–179 · 51.9%'], 'C core (Mike original)|8': ['112–95 · 54.1%', '30–23 · 56.6%'] };
 function models() {
   const L = LOG ? Object.values(LOG.picks).filter(p => p.final != null && p.line != null && p.F != null && p.C != null) : [];
   const pay = o => o == null ? 100 / 110 : (o > 0 ? o / 100 : 100 / -o);
-  const M = [['C3-trimmed (Mike)', p => p.C], ['F (Claude)', p => p.F], ['F + C combined', p => (p.F + p.C) / 2], ['F + C corrected (tracking)', p => p.FCc]];
+  const M = [['C3-trimmed (Mike)', p => p.C], ['F (Claude)', p => p.F], ['F + C combined', p => (p.F + p.C) / 2], ['F + C corrected (tracking)', p => p.FCc], ['Hybrid (C pace × F scoring)', p => p.H], ['H2 (70/30 pace × F scoring)', p => p.H2], ['C core (Mike original)', p => p.C1], ['F2 (F + two-season prior)', p => p.F2]];
   const cell = r => { const n = r.w + r.l; if (!n) return '<span class="muted">0–0</span>'; const pct = 100 * r.w / n;
     return r.w + '–' + r.l + ' · <span class="' + (pct >= 52.4 ? 'good' : 'bad') + '">' + pct.toFixed(1) + '%</span> <span class="muted">(' + (r.u >= 0 ? '+' : '') + r.u.toFixed(1) + 'u)</span>'; };
   let html = '';
